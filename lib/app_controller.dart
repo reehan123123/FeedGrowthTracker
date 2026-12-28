@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/demo_seed.dart';
 import 'core/feed_alarm.dart';
 import 'core/models.dart';
 import 'core/timer_engine.dart';
@@ -49,6 +50,19 @@ class AppController extends ChangeNotifier {
 
   Future<void> load() async {
     prefs = await SharedPreferences.getInstance();
+    if (const bool.fromEnvironment('SEED_DEMO')) {
+      // Local preview only: synthetic in-memory data, Firebase never contacted.
+      final seed = DemoSeed.generate();
+      demoMode = true;
+      isAdmin = true;
+      babies = seed.babies;
+      feeds = seed.feeds;
+      measurements = seed.measurements;
+      activeBabyId = babies.first.id;
+      loading = false;
+      notifyListeners();
+      return;
+    }
     try {
       await Firebase.initializeApp(options: firebaseWebOptions);
       auth = FirebaseAuth.instance;
