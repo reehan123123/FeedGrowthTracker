@@ -1,35 +1,20 @@
 {
-    "name": "FeedGrowthTracker",
-    "short_name": "FeedGrowthTracker",
-    "start_url": ".",
+    "name": "FeedGrowth Tracker",
+    "short_name": "FeedGrowth",
+    "id": "/",
+    "start_url": "./",
+    "scope": "./",
     "display": "standalone",
-    "background_color": "#F8F7F5",
+    "background_color": "#FFFAF3",
     "theme_color": "#8A729E",
     "description": "A calm, secure baby feeding and growth tracker.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
-        {
-            "src": "icons/feed-growth-icon.svg",
-            "sizes": "192x192",
-            "type": "image/svg+xml"
-        },
-        {
-            "src": "icons/feed-growth-icon.svg",
-            "sizes": "512x512",
-            "type": "image/svg+xml"
-        },
-        {
-            "src": "icons/feed-growth-icon.svg",
-            "sizes": "192x192",
-            "type": "image/svg+xml",
-            "purpose": "maskable"
-        },
-        {
-            "src": "icons/feed-growth-icon.svg",
-            "sizes": "512x512",
-            "type": "image/svg+xml",
-            "purpose": "maskable"
-        }
+        { "src": "icons/Icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+        { "src": "icons/Icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+        { "src": "icons/Icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+        { "src": "icons/Icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+        { "src": "icons/feed-growth-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
     ]
 }
