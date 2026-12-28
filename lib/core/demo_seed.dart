@@ -11,6 +11,17 @@ class DemoSeed {
   final List<FeedRecord> feeds;
   final List<Measurement> measurements;
 
+  /// Fake parent accounts that own the seeded babies (two babies each).
+  List<AppUser> get users => [
+    for (var i = 0; i < 3; i++)
+      AppUser(
+        uid: 'seed-user-$i',
+        email:
+            '${const ['asha.parent', 'rohan.parent', 'sana.parent'][i]}@example.com',
+        createdAt: DateTime.now().subtract(Duration(days: 300 - i * 20)),
+        lastLoginAt: DateTime.now().subtract(Duration(hours: 2 + i * 9)),
+      ),
+  ];
   static const _profiles = [
     ('Aanya', BabySex.girl, 9, 0.15),
     ('Vivaan', BabySex.boy, 10, 0.30),
@@ -31,7 +42,16 @@ class DemoSeed {
       final (name, sex, months, formulaShare) = _profiles[i];
       final birth = DateTime.utc(now.year, now.month - months, now.day);
       final id = 'seed-baby-$i';
-      babies.add(Baby(id: id, name: name, dateOfBirth: birth, sex: sex));
+      babies.add(
+        Baby(
+          id: id,
+          name: name,
+          dateOfBirth: birth,
+          sex: sex,
+          ownerId: 'seed-user-${i % 3}',
+          seed: true,
+        ),
+      );
 
       final days = now.difference(birth).inDays;
       var n = 0;

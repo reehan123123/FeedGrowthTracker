@@ -12,3 +12,9 @@ Rules live in `firestore.rules`; deploy with `firebase deploy --only firestore`.
 Rules validate ownership, enum values, timestamps, positive numbers, and the
 breast-side / formula-amount rule per method. Everything else is denied.
 The default database is in the region chosen when it was created.
+
+## Super Admin tools
+
+- `users/{uid}` (email, createdAt, lastLoginAt, disabled) is written by each client at sign-in. Only a Super Admin can change `disabled`; restricted users are denied by the rules and signed out by the app.
+- Admins can delete babies and their records (clear demo data, clear a user's data, clear all). Removing a user deletes their data and directory entry; the Firebase login itself can only be deleted in the console.
+- `dart run tool/seed_firestore.dart <ownerUid>` writes the synthetic demo data with `seed: true` (needs `FIREBASE_ACCESS_TOKEN`). `--dart-define=SEED_DEMO=true` shows the same data locally without touching Firebase.

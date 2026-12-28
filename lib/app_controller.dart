@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'admin_service.dart';
 import 'core/demo_seed.dart';
 import 'core/feed_alarm.dart';
 import 'core/models.dart';
@@ -34,6 +35,15 @@ class AppController extends ChangeNotifier {
   BreastSide? activeSide = BreastSide.left;
   int activeExtensions = 0;
 
+  // Super Admin data (loaded only for admins).
+  List<AppUser> adminUsers = [];
+  List<Baby> adminBabies = [];
+  Map<String, int> adminFeedCounts = {};
+  Map<String, int> adminMeasurementCounts = {};
+  bool adminBusy = false;
+  String? authNotice;
+
+  AdminService? get _admin => db == null ? null : AdminService(db!);
   bool get authenticated => user != null || demoMode;
   Baby? get activeBaby => babies.where((b) => b.id == activeBabyId).firstOrNull;
   List<FeedRecord> get activeFeeds =>
@@ -59,6 +69,8 @@ class AppController extends ChangeNotifier {
       feeds = seed.feeds;
       measurements = seed.measurements;
       activeBabyId = babies.first.id;
+      adminUsers = seed.users;
+      _demoAdminCounts();
       loading = false;
       notifyListeners();
       return;
@@ -76,7 +88,7 @@ class AppController extends ChangeNotifier {
           isAdmin = false;
         } else {
           try {
-            await _loadRemote();
+            if (await _syncProfile(u)) await _loadRemote();
           } catch (_) {
             // Keep the signed-in shell usable if a read fails transiently.
           }
@@ -136,6 +148,158 @@ class AppController extends ChangeNotifier {
 
   DocumentReference<Map<String, dynamic>> _babyRef(String id) =>
       db!.collection('babies').doc(id);
+
+  /// Records the account in the user directory. Returns false (and signs the
+  /// user out) when a Super Admin has restricted the account.
+  Future<bool> _syncProfile(User u) async {
+    final ref = db!.collection('users').doc(u.uid);
+    final snap = await ref.get();
+    if (!snap.exists) {
+      await ref.set({
+        'email': u.email ?? '',
+        'createdAt': FieldValue.serverTimestamp(),
+        'lastLoginAt': FieldValue.serverTimestamp(),
+        'disabled': false,
+      });
+      return true;
+    }
+    if (snap.data()?['disabled'] == true) {
+      authNotice =
+          'This account has been restricted. Please contact the administrator.';
+      babies = [];
+      feeds = [];
+      measurements = [];
+      activeBabyId = null;
+      isAdmin = false;
+      await auth!.signOut();
+      return false;
+    }
+    authNotice = null;
+    await ref.update({
+      'email': u.email ?? '',
+      'lastLoginAt': FieldValue.serverTimestamp(),
+    });
+    return true;
+  }
+
+  Future<void> loadAdmin() async {
+    if (!isAdmin) return;
+    if (demoMode) {
+      _demoAdminCounts();
+      notifyListeners();
+      return;
+    }
+    final service = _admin;
+    if (service == null) return;
+    adminBusy = true;
+    notifyListeners();
+    try {
+      adminUsers = await service.loadUsers();
+      adminBabies = await service.loadBabies();
+      final feedCounts = <String, int>{};
+      final measurementCounts = <String, int>{};
+      await Future.wait(
+        adminBabies.map((b) async {
+          feedCounts[b.id] = await service.countFeeds(b.id);
+          measurementCounts[b.id] = await service.countMeasurements(b.id);
+        }),
+      );
+      adminFeedCounts = feedCounts;
+      adminMeasurementCounts = measurementCounts;
+    } finally {
+      adminBusy = false;
+      notifyListeners();
+    }
+  }
+
+  void _demoAdminCounts() {
+    adminBabies = babies;
+    adminFeedCounts = {
+      for (final b in babies) b.id: feeds.where((f) => f.babyId == b.id).length,
+    };
+    adminMeasurementCounts = {
+      for (final b in babies)
+        b.id: measurements.where((m) => m.babyId == b.id).length,
+    };
+  }
+
+  Future<void> setUserRestricted(AppUser target, bool restricted) async {
+    if (demoMode) {
+      adminUsers = [
+        for (final u in adminUsers)
+          if (u.uid == target.uid)
+            AppUser(
+              uid: u.uid,
+              email: u.email,
+              disabled: restricted,
+              createdAt: u.createdAt,
+              lastLoginAt: u.lastLoginAt,
+            )
+          else
+            u,
+      ];
+      notifyListeners();
+      return;
+    }
+    await _admin!.setDisabled(target.uid, restricted);
+    await loadAdmin();
+  }
+
+  Future<int> deleteUserData(AppUser target) async {
+    if (demoMode) {
+      final ids = adminBabies
+          .where((b) => b.ownerId == target.uid)
+          .map((b) => b.id)
+          .toSet();
+      _removeBabies(ids);
+      return ids.length;
+    }
+    final n = await _admin!.deleteUserData(target.uid);
+    await _reloadAfterAdminChange();
+    return n;
+  }
+
+  /// Removes the directory entry and all data for [target]. The Firebase
+  /// login itself can only be removed from the Firebase console.
+  Future<void> removeUser(AppUser target) async {
+    await deleteUserData(target);
+    if (demoMode) {
+      adminUsers = adminUsers.where((u) => u.uid != target.uid).toList();
+      notifyListeners();
+      return;
+    }
+    await _admin!.deleteUserProfile(target.uid);
+    await loadAdmin();
+  }
+
+  Future<int> clearAllData({bool seedOnly = false}) async {
+    if (demoMode) {
+      final ids = (seedOnly ? adminBabies.where((b) => b.seed) : adminBabies)
+          .map((b) => b.id)
+          .toSet();
+      _removeBabies(ids);
+      return ids.length;
+    }
+    final n = await _admin!.clearBabies(seedOnly: seedOnly);
+    await _reloadAfterAdminChange();
+    return n;
+  }
+
+  void _removeBabies(Set<String> ids) {
+    babies = babies.where((b) => !ids.contains(b.id)).toList();
+    feeds = feeds.where((f) => !ids.contains(f.babyId)).toList();
+    measurements = measurements.where((m) => !ids.contains(m.babyId)).toList();
+    if (!babies.any((b) => b.id == activeBabyId)) {
+      activeBabyId = babies.firstOrNull?.id;
+    }
+    _demoAdminCounts();
+    notifyListeners();
+  }
+
+  Future<void> _reloadAfterAdminChange() async {
+    await _loadRemote();
+    await loadAdmin();
+  }
 
   Future<void> _loadRemote() async {
     if (user == null || db == null) return;

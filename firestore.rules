@@ -11,8 +11,16 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
-    function ownsBaby(babyId) {
+    // A Super Admin can restrict an account; restricted users lose all access.
+    function notRestricted() {
       return signedIn()
+        && (!exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          || get(/databases/$(database)/documents/users/$(request.auth.uid))
+              .data.get('disabled', false) != true);
+    }
+
+    function ownsBaby(babyId) {
+      return notRestricted()
         && get(/databases/$(database)/documents/babies/$(babyId)).data.ownerId
           == request.auth.uid;
     }
@@ -29,21 +37,40 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Account directory used by the Super Admin tools.
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(
+          ['email', 'createdAt', 'lastLoginAt', 'disabled'])
+        && request.resource.data.disabled == false;
+      allow update: if signedIn() && (
+        (request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['email', 'lastLoginAt']))
+        || (isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['disabled']))
+      );
+      allow delete: if isAdmin();
+    }
+
     match /babies/{babyId} {
       allow read: if signedIn()
-        && (resource.data.ownerId == request.auth.uid || isAdmin());
-      allow create: if signedIn()
+        && ((notRestricted() && resource.data.ownerId == request.auth.uid)
+          || isAdmin());
+      allow create: if notRestricted()
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 80
         && request.resource.data.sex in ['girl', 'boy', 'unspecified']
         && request.resource.data.dateOfBirth is string;
-      allow update: if signedIn()
+      allow update: if notRestricted()
         && resource.data.ownerId == request.auth.uid
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.sex in ['girl', 'boy', 'unspecified'];
-      allow delete: if false;
+      allow delete: if isAdmin();
 
       match /feedingSessions/{sessionId} {
         allow read: if ownsBaby(babyId) || isAdmin();
@@ -70,7 +97,7 @@ service cloud.firestore {
         allow update: if ownsBaby(babyId)
           && resource.data.createdBy == request.auth.uid
           && request.resource.data.createdBy == request.auth.uid;
-        allow delete: if false;
+        allow delete: if isAdmin();
       }
 
       match /measurements/{measurementId} {
@@ -85,7 +112,7 @@ service cloud.firestore {
         allow update: if ownsBaby(babyId)
           && resource.data.createdBy == request.auth.uid
           && request.resource.data.createdBy == request.auth.uid;
-        allow delete: if false;
+        allow delete: if isAdmin();
       }
     }
   }

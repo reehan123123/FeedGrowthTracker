@@ -80,6 +80,7 @@ class _BabyDialogState extends State<_BabyDialog> {
   Widget build(BuildContext context) {
     final preview = BabyPalette.of(sex);
     return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460),
         child: SingleChildScrollView(
@@ -163,28 +164,39 @@ class _BabyDialogState extends State<_BabyDialog> {
                 ],
               ),
               const SizedBox(height: 24),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: saving ? null : () => Navigator.pop(context),
-                      child: const Text('Cancel'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    flex: 2,
-                    child: GradientButton(
-                      icon: saving
-                          ? Icons.hourglass_top_rounded
-                          : Icons.check_rounded,
-                      label: saving ? 'Saving…' : 'Save profile',
-                      height: 54,
-                      colors: [preview.primary, preview.deep],
-                      onPressed: saving ? null : save,
-                    ),
-                  ),
-                ],
+              LayoutBuilder(
+                builder: (context, box) {
+                  final cancel = GradientButton(
+                    icon: Icons.close_rounded,
+                    label: 'Cancel',
+                    height: 54,
+                    tonal: true,
+                    onPressed: saving ? null : () => Navigator.pop(context),
+                  );
+                  final submit = GradientButton(
+                    icon: saving
+                        ? Icons.hourglass_top_rounded
+                        : Icons.check_rounded,
+                    label: saving ? 'Saving…' : 'Save profile',
+                    height: 54,
+                    colors: [preview.primary, preview.deep],
+                    onPressed: saving ? null : save,
+                  );
+                  // Side by side only when both labels fit comfortably.
+                  if (box.maxWidth < 400) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [submit, const SizedBox(height: 12), cancel],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(child: cancel),
+                      const SizedBox(width: 12),
+                      Expanded(flex: 2, child: submit),
+                    ],
+                  );
+                },
               ),
             ],
           ),

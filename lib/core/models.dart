@@ -13,6 +13,8 @@ class Baby {
     this.birthWeightKg,
     this.birthLengthCm,
     this.archived = false,
+    this.ownerId,
+    this.seed = false,
   });
 
   final String id;
@@ -22,6 +24,8 @@ class Baby {
   final double? birthWeightKg;
   final double? birthLengthCm;
   final bool archived;
+  final String? ownerId;
+  final bool seed;
 
   Baby copyWith({
     String? name,
@@ -37,6 +41,8 @@ class Baby {
       birthWeightKg: birthWeightKg,
       birthLengthCm: birthLengthCm,
       archived: archived ?? this.archived,
+      ownerId: ownerId,
+      seed: seed,
     );
   }
 }
@@ -101,3 +107,20 @@ String sideLabel(BreastSide side) => switch (side) {
   BreastSide.right => 'Right',
   BreastSide.both => 'Both',
 };
+
+/// A signed-up account as seen by a Super Admin.
+class AppUser {
+  const AppUser({
+    required this.uid,
+    required this.email,
+    this.disabled = false,
+    this.createdAt,
+    this.lastLoginAt,
+  });
+
+  final String uid;
+  final String email;
+  final bool disabled;
+  final DateTime? createdAt;
+  final DateTime? lastLoginAt;
+}

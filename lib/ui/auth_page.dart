@@ -76,6 +76,12 @@ class _AuthPageState extends State<AuthPage> {
   AppController get c => widget.controller;
 
   @override
+  void initState() {
+    super.initState();
+    error = c.authNotice;
+  }
+
+  @override
   void dispose() {
     email.dispose();
     password.dispose();
