@@ -1,0 +1,6 @@
+Alarm sound: "Alarm Clock (Directory.Audio)"
+Author: Yoo-toob-FX (directory.audio)
+License: CC0 1.0 Universal (public domain dedication) - no attribution required
+Source: https://commons.wikimedia.org/wiki/File:Alarm_Clock_(Directory.Audio).mp3
+
+Downloaded once and bundled with the app; it is not fetched from the network at runtime.
