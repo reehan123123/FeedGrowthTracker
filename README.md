@@ -4,7 +4,7 @@ FeedGrowthTracker is a calm, mobile-first Flutter Web app for tracking baby
 feeding sessions and measurements. Production uses Firebase Authentication,
 Cloud Firestore (with security rules) and Firebase Hosting.
 
-**Live:** https://feedgrowth-tracker-2026.web.app
+**Live:** https://feedgrowth-tracker.web.app
 
 ## Run
 

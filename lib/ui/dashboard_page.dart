@@ -17,7 +17,8 @@ class Tabs {
   static const feed = 1;
   static const history = 2;
   static const measure = 3;
-  static const admin = 4;
+  static const insights = 4;
+  static const admin = 5;
 }
 
 class DashboardPage extends StatelessWidget {

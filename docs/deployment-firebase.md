@@ -1,7 +1,7 @@
 # Deployment (Firebase Hosting)
 
 - Project: `feedgrowth-tracker-2026`
-- Site: https://feedgrowth-tracker-2026.web.app (also `.firebaseapp.com`)
+- Site: https://feedgrowth-tracker.web.app
 - Config: `firebase.json` (hosting from `build/web`, SPA rewrite to
   `/index.html`, Firestore rules/indexes, Email/Password sign-in),
   `.firebaserc`.

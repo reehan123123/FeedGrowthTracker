@@ -1,6 +1,6 @@
 {
   "hosting": {
-    "site": "feedgrowth-tracker-2026",
+    "site": "feedgrowth-tracker",
     "public": "build/web",
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**", "_redirects"],
     "rewrites": [{ "source": "**", "destination": "/index.html" }],

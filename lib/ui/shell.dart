@@ -12,6 +12,7 @@ import 'dashboard_page.dart';
 import 'feeding_page.dart';
 import 'format.dart';
 import 'history_page.dart';
+import 'insights_page.dart';
 import 'measurements_page.dart';
 import 'widgets.dart';
 
@@ -31,6 +32,12 @@ const _destinations = [
     Icons.timeline_rounded,
     Icons.timeline_rounded,
     'History',
+  ),
+  _Dest(
+    Tabs.insights,
+    Icons.show_chart_rounded,
+    Icons.show_chart_rounded,
+    'Insights',
   ),
   _Dest(
     Tabs.measure,
@@ -85,6 +92,7 @@ class _MainShellState extends State<MainShell> {
   Widget buildPage(int i) => switch (i) {
     Tabs.feed => FeedingPage(controller: c),
     Tabs.history => HistoryPage(controller: c, onNavigate: go),
+    Tabs.insights => InsightsPage(controller: c, onNavigate: go),
     Tabs.measure => MeasurementsPage(controller: c),
     Tabs.admin when c.isAdmin => AdminPage(controller: c),
     _ => DashboardPage(controller: c, onNavigate: go),
@@ -97,18 +105,10 @@ class _MainShellState extends State<MainShell> {
     if (page == Tabs.admin && !c.isAdmin) page = Tabs.today;
 
     final content = AnimatedSwitcher(
-      duration: context.motion(280),
-      switchInCurve: Curves.easeOutCubic,
-      transitionBuilder: (child, animation) => FadeTransition(
-        opacity: animation,
-        child: SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0, 0.02),
-            end: Offset.zero,
-          ).animate(animation),
-          child: child,
-        ),
-      ),
+      duration: context.motion(160),
+      switchInCurve: Curves.easeOut,
+      transitionBuilder: (child, animation) =>
+          FadeTransition(opacity: animation, child: child),
       child: KeyedSubtree(key: ValueKey(page), child: buildPage(page)),
     );
 

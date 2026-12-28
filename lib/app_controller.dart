@@ -42,6 +42,7 @@ class AppController extends ChangeNotifier {
   Map<String, int> adminMeasurementCounts = {};
   bool adminBusy = false;
   String? authNotice;
+  DateTime? _adminLoadedAt;
 
   AdminService? get _admin => db == null ? null : AdminService(db!);
   bool get authenticated => user != null || demoMode;
@@ -182,8 +183,14 @@ class AppController extends ChangeNotifier {
     return true;
   }
 
-  Future<void> loadAdmin() async {
+  Future<void> loadAdmin({bool force = true}) async {
     if (!isAdmin) return;
+    final last = _adminLoadedAt;
+    if (!force &&
+        last != null &&
+        DateTime.now().difference(last) < const Duration(minutes: 1)) {
+      return;
+    }
     if (demoMode) {
       _demoAdminCounts();
       notifyListeners();
@@ -206,6 +213,7 @@ class AppController extends ChangeNotifier {
       );
       adminFeedCounts = feedCounts;
       adminMeasurementCounts = measurementCounts;
+      _adminLoadedAt = DateTime.now();
     } finally {
       adminBusy = false;
       notifyListeners();

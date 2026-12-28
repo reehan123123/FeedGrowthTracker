@@ -37,14 +37,30 @@ String feedDetail(FeedRecord f) {
 }
 
 /// Vertical timeline of feeds. With [groupByDay] a dated header with a daily
-/// summary precedes each day.
-class FeedTimeline extends StatelessWidget {
-  const FeedTimeline({required this.feeds, this.groupByDay = false, super.key});
+/// summary precedes each day. Days render lazily in pages so long histories
+/// stay fast.
+class FeedTimeline extends StatefulWidget {
+  const FeedTimeline({
+    required this.feeds,
+    this.groupByDay = false,
+    this.pageDays = 7,
+    super.key,
+  });
   final List<FeedRecord> feeds;
   final bool groupByDay;
+  final int pageDays;
+
+  @override
+  State<FeedTimeline> createState() => _FeedTimelineState();
+}
+
+class _FeedTimelineState extends State<FeedTimeline> {
+  int shownDays = 0;
 
   @override
   Widget build(BuildContext context) {
+    final feeds = widget.feeds;
+    final groupByDay = widget.groupByDay;
     final sorted = [...feeds]
       ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
     if (!groupByDay) return _Group(feeds: sorted);
@@ -53,10 +69,13 @@ class FeedTimeline extends StatelessWidget {
       final l = f.startedAt.toLocal();
       groups.putIfAbsent(DateTime(l.year, l.month, l.day), () => []).add(f);
     }
+    final limit = shownDays == 0 ? widget.pageDays : shownDays;
+    final entries = groups.entries.toList();
+    final visible = entries.take(limit);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final entry in groups.entries) ...[
+        for (final entry in visible) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
             child: Row(
@@ -78,6 +97,17 @@ class FeedTimeline extends StatelessWidget {
           _Group(feeds: entry.value),
           const SizedBox(height: 6),
         ],
+        if (entries.length > limit)
+          Padding(
+            padding: const EdgeInsets.only(top: 6, bottom: 8),
+            child: GradientButton(
+              icon: Icons.expand_more_rounded,
+              label: 'Show earlier days (${entries.length - limit} more)',
+              height: 52,
+              tonal: true,
+              onPressed: () => setState(() => shownDays = limit + 14),
+            ),
+          ),
       ],
     );
   }

@@ -26,7 +26,7 @@ class _AdminPageState extends State<AdminPage> {
   @override
   void initState() {
     super.initState();
-    c.loadAdmin();
+    c.loadAdmin(force: false);
   }
 
   Future<bool> _confirm({
