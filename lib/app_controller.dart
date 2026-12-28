@@ -82,22 +82,24 @@ class AppController extends ChangeNotifier {
       db = FirebaseFirestore.instance;
       // authStateChanges emits the restored session first, so it also
       // finishes the initial load.
-      var first = true;
       auth!.authStateChanges().listen((u) async {
         user = u;
         if (u == null) {
           isAdmin = false;
         } else {
+          // Show the loading skeleton while the profile and data sync,
+          // instead of leaving the sign-in form idle.
+          if (!loading) {
+            loading = true;
+            notifyListeners();
+          }
           try {
             if (await _syncProfile(u)) await _loadRemote();
           } catch (_) {
             // Keep the signed-in shell usable if a read fails transiently.
           }
         }
-        if (first) {
-          first = false;
-          loading = false;
-        }
+        loading = false;
         notifyListeners();
       });
       return;
