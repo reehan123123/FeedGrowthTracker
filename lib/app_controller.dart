@@ -1,18 +1,22 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/feed_alarm.dart';
 import 'core/models.dart';
 import 'core/timer_engine.dart';
+import 'firebase_options.dart';
 
 class AppController extends ChangeNotifier {
-  AppController({this.client});
-  SupabaseClient? client;
+  AppController();
+  FirebaseAuth? auth;
+  FirebaseFirestore? db;
   final TimerEngine timer = const TimerEngine();
   final FeedAlarm alarm = FeedAlarm();
   SharedPreferences? prefs;
@@ -45,28 +49,37 @@ class AppController extends ChangeNotifier {
 
   Future<void> load() async {
     prefs = await SharedPreferences.getInstance();
-    final url = const String.fromEnvironment('SUPABASE_URL');
-    final key = const String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
-    if (url.isNotEmpty && key.isNotEmpty) {
-      try {
-        await Supabase.initialize(url: url, publishableKey: key);
-        client = Supabase.instance.client;
-        user = client!.auth.currentUser;
-        client!.auth.onAuthStateChange.listen((event) {
-          user = event.session?.user;
-          if (user != null) _loadRemote();
-          notifyListeners();
-        });
-        if (user != null) await _loadRemote();
-      } catch (_) {
-        // The UI remains usable in local mode when configuration is invalid.
-      }
+    try {
+      await Firebase.initializeApp(options: firebaseWebOptions);
+      auth = FirebaseAuth.instance;
+      db = FirebaseFirestore.instance;
+      // authStateChanges emits the restored session first, so it also
+      // finishes the initial load.
+      var first = true;
+      auth!.authStateChanges().listen((u) async {
+        user = u;
+        if (u == null) {
+          isAdmin = false;
+        } else {
+          try {
+            await _loadRemote();
+          } catch (_) {
+            // Keep the signed-in shell usable if a read fails transiently.
+          }
+        }
+        if (first) {
+          first = false;
+          loading = false;
+        }
+        notifyListeners();
+      });
+      return;
+    } catch (_) {
+      // The UI remains usable in local mode when Firebase cannot initialise.
     }
     loading = false;
     notifyListeners();
   }
-
-  SupabaseClient? get supabase => client;
 
   Future<void> enterDemo() async {
     demoMode = true;
@@ -88,49 +101,60 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> signIn(String email, String password) =>
-      supabase!.auth.signInWithPassword(email: email, password: password);
+      auth!.signInWithEmailAndPassword(email: email, password: password);
   Future<void> signUp(String email, String password) =>
-      supabase!.auth.signUp(email: email, password: password);
+      auth!.createUserWithEmailAndPassword(email: email, password: password);
+  Future<void> sendPasswordReset(String email) =>
+      auth!.sendPasswordResetEmail(email: email);
   Future<void> signOut() async {
     if (demoMode) {
       demoMode = false;
       user = null;
     } else {
-      await supabase!.auth.signOut();
+      babies = [];
+      feeds = [];
+      measurements = [];
+      activeBabyId = null;
+      await auth!.signOut();
     }
     notifyListeners();
   }
 
+  DocumentReference<Map<String, dynamic>> _babyRef(String id) =>
+      db!.collection('babies').doc(id);
+
   Future<void> _loadRemote() async {
-    if (user == null || supabase == null) return;
-    final rows = await supabase!
-        .from('babies')
-        .select()
-        .eq('owner_id', user!.id);
-    babies = rows.map<Baby>(_babyFromMap).where((b) => !b.archived).toList();
-    activeBabyId ??= babies.firstOrNull?.id;
-    if (activeBabyId != null) {
-      final feedRows = await supabase!
-          .from('feeding_sessions')
-          .select()
-          .eq('baby_id', activeBabyId!)
-          .order('started_at', ascending: false);
-      feeds = feedRows.map<FeedRecord>(_feedFromMap).toList();
-      final measurementRows = await supabase!
-          .from('baby_measurements')
-          .select()
-          .eq('baby_id', activeBabyId!)
-          .order('measured_at', ascending: false);
-      measurements = measurementRows
-          .map<Measurement>(_measurementFromMap)
-          .toList();
+    if (user == null || db == null) return;
+    final snap = await db!
+        .collection('babies')
+        .where('ownerId', isEqualTo: user!.uid)
+        .get();
+    babies = snap.docs
+        .map((d) => _babyFromMap(d.id, d.data()))
+        .where((b) => !b.archived)
+        .toList();
+    if (!babies.any((b) => b.id == activeBabyId)) {
+      activeBabyId = babies.firstOrNull?.id;
     }
-    final profile = await supabase!
-        .from('profiles')
-        .select('is_super_admin')
-        .eq('id', user!.id)
-        .maybeSingle();
-    isAdmin = profile?['is_super_admin'] == true;
+    if (activeBabyId != null) {
+      final feedSnap = await _babyRef(activeBabyId!)
+          .collection('feedingSessions')
+          .orderBy('startedAt', descending: true)
+          .get();
+      feeds = feedSnap.docs.map((d) => _feedFromMap(d.id, d.data())).toList();
+      final measurementSnap = await _babyRef(activeBabyId!)
+          .collection('measurements')
+          .orderBy('measuredAt', descending: true)
+          .get();
+      measurements = measurementSnap.docs
+          .map((d) => _measurementFromMap(d.id, d.data()))
+          .toList();
+    } else {
+      feeds = [];
+      measurements = [];
+    }
+    final admin = await db!.collection('admins').doc(user!.uid).get();
+    isAdmin = admin.exists;
     notifyListeners();
   }
 
@@ -150,12 +174,13 @@ class AppController extends ChangeNotifier {
     if (demoMode) {
       await _saveDemo();
     } else {
-      await supabase!.from('babies').insert({
-        'id': baby.id,
-        'owner_id': user!.id,
+      await _babyRef(baby.id).set({
+        'ownerId': user!.uid,
         'name': baby.name,
-        'date_of_birth': DateFormat('yyyy-MM-dd').format(dateOfBirth),
+        'dateOfBirth': DateFormat('yyyy-MM-dd').format(dateOfBirth),
         'sex': sex.name,
+        'archivedAt': null,
+        'createdAt': FieldValue.serverTimestamp(),
       });
     }
     notifyListeners();
@@ -206,20 +231,19 @@ class AppController extends ChangeNotifier {
       feeds = [record, ...feeds];
       await _saveDemo();
     } else {
-      await supabase!.from('feeding_sessions').insert({
-        'id': record.id,
-        'baby_id': babyId,
-        'created_by': user!.id,
+      // The record id is the document id, so a retried save cannot duplicate.
+      await _babyRef(babyId).collection('feedingSessions').doc(record.id).set({
+        'createdBy': user!.uid,
         'method': record.method == FeedingMethod.breast ? 'breast' : 'formula',
-        'started_at': started.toIso8601String(),
-        'ended_at': ended.toIso8601String(),
-        'duration_seconds': record.duration.inSeconds,
-        'target_seconds': record.target.inSeconds,
-        'extension_seconds': record.extensions * 120,
-        'breast_side': record.side?.name,
-        'formula_amount_ml': record.amountMl,
+        'startedAt': Timestamp.fromDate(started),
+        'endedAt': Timestamp.fromDate(ended),
+        'durationSeconds': record.duration.inSeconds,
+        'targetSeconds': record.target.inSeconds,
+        'extensionSeconds': record.extensions * 120,
+        'breastSide': record.side?.name,
+        'formulaAmountMl': record.amountMl,
         'notes': record.notes,
-        'idempotency_key': record.id,
+        'createdAt': FieldValue.serverTimestamp(),
       });
       await _loadRemote();
     }
@@ -249,14 +273,13 @@ class AppController extends ChangeNotifier {
       measurements = [item, ...measurements];
       await _saveDemo();
     } else {
-      await supabase!.from('baby_measurements').insert({
-        'id': item.id,
-        'baby_id': babyId,
-        'created_by': user!.id,
-        'measured_at': item.measuredAt.toIso8601String(),
-        'weight_kg': weightKg,
-        'length_cm': lengthCm,
+      await _babyRef(babyId).collection('measurements').doc(item.id).set({
+        'createdBy': user!.uid,
+        'measuredAt': Timestamp.fromDate(item.measuredAt),
+        'weightKg': weightKg,
+        'lengthCm': lengthCm,
         'notes': notes,
+        'createdAt': FieldValue.serverTimestamp(),
       });
       await _loadRemote();
     }
@@ -377,36 +400,39 @@ class AppController extends ChangeNotifier {
     activeBabyId ??= babies.firstOrNull?.id;
   }
 
-  Baby _babyFromMap(Map<String, dynamic> m) => Baby(
-    id: m['id'] as String,
+  DateTime _time(Object? v) => (v as Timestamp).toDate().toUtc();
+
+  Baby _babyFromMap(String id, Map<String, dynamic> m) => Baby(
+    id: id,
     name: m['name'] as String,
-    dateOfBirth: DateTime.parse(m['date_of_birth'] as String),
+    dateOfBirth: DateTime.parse(m['dateOfBirth'] as String),
     sex: BabySex.values.byName(m['sex'] as String),
-    archived: m['archived_at'] != null,
+    archived: m['archivedAt'] != null,
   );
-  FeedRecord _feedFromMap(Map<String, dynamic> m) => FeedRecord(
-    id: m['id'] as String,
-    babyId: m['baby_id'] as String,
+  FeedRecord _feedFromMap(String id, Map<String, dynamic> m) => FeedRecord(
+    id: id,
+    babyId: activeBabyId!,
     method: m['method'] == 'breast'
         ? FeedingMethod.breast
         : FeedingMethod.formula,
-    startedAt: DateTime.parse(m['started_at'] as String),
-    endedAt: DateTime.parse(m['ended_at'] as String),
-    duration: Duration(seconds: m['duration_seconds'] as int),
-    target: Duration(seconds: m['target_seconds'] as int),
-    extensions: ((m['extension_seconds'] as int?) ?? 0) ~/ 120,
-    side: m['breast_side'] == null
+    startedAt: _time(m['startedAt']),
+    endedAt: _time(m['endedAt']),
+    duration: Duration(seconds: m['durationSeconds'] as int),
+    target: Duration(seconds: m['targetSeconds'] as int),
+    extensions: ((m['extensionSeconds'] as int?) ?? 0) ~/ 120,
+    side: m['breastSide'] == null
         ? null
-        : BreastSide.values.byName(m['breast_side'] as String),
-    amountMl: (m['formula_amount_ml'] as num?)?.toDouble(),
+        : BreastSide.values.byName(m['breastSide'] as String),
+    amountMl: (m['formulaAmountMl'] as num?)?.toDouble(),
     notes: m['notes'] as String?,
   );
-  Measurement _measurementFromMap(Map<String, dynamic> m) => Measurement(
-    id: m['id'] as String,
-    babyId: m['baby_id'] as String,
-    measuredAt: DateTime.parse(m['measured_at'] as String),
-    weightKg: (m['weight_kg'] as num?)?.toDouble(),
-    lengthCm: (m['length_cm'] as num?)?.toDouble(),
-    notes: m['notes'] as String?,
-  );
+  Measurement _measurementFromMap(String id, Map<String, dynamic> m) =>
+      Measurement(
+        id: id,
+        babyId: activeBabyId!,
+        measuredAt: _time(m['measuredAt']),
+        weightKg: (m['weightKg'] as num?)?.toDouble(),
+        lengthCm: (m['lengthCm'] as num?)?.toDouble(),
+        notes: m['notes'] as String?,
+      );
 }

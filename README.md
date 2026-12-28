@@ -1,20 +1,30 @@
 # FeedGrowthTracker
 
 FeedGrowthTracker is a calm, mobile-first Flutter Web app for tracking baby
-feeding sessions and measurements. It uses Supabase Auth/PostgreSQL with RLS
-in production and is designed for Cloudflare Pages.
+feeding sessions and measurements. Production uses Firebase Authentication,
+Cloud Firestore (with security rules) and Firebase Hosting.
+
+**Live:** https://feedgrowth-tracker-2026.web.app
 
 ## Run
 
 ```powershell
 flutter pub get
-flutter run -d chrome `
-  --dart-define=SUPABASE_URL=https://your-project.supabase.co `
-  --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_replace_me
+flutter run -d chrome --web-port 5173
 ```
 
-Without those defines the app opens in a clearly labeled local demo mode. Demo
-data is stored only in the browser and must not be used for real records.
+The Firebase web config in `lib/firebase_options.dart` is public by design; access
+is enforced by `firestore.rules`. If Firebase cannot initialise, the app falls
+back to a clearly labeled local demo mode whose data stays in the browser.
+
+## Deploy
+
+```powershell
+flutter build web --release
+firebase deploy --project feedgrowth-tracker-2026
+```
+
+See `docs/deployment-firebase.md`.
 
 ## Alarm sound
 
@@ -33,19 +43,5 @@ flutter test
 flutter build web --release
 ```
 
-See `docs/architecture.md`, `docs/database.md`,
-`docs/deployment-cloudflare-pages.md`, and `docs/testing.md`.
-
-## Getting Started
-
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+See `docs/architecture.md`, `docs/database.md`, `docs/deployment-firebase.md`
+and `docs/testing.md`.

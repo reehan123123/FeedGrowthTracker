@@ -1,9 +1,31 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../app_controller.dart';
 import '../theme/app_theme.dart';
 import 'widgets.dart';
+
+String _authMessage(FirebaseAuthException e) {
+  switch (e.code) {
+    case 'invalid-credential':
+    case 'wrong-password':
+    case 'user-not-found':
+    case 'invalid-login-credentials':
+      return 'That email or password is not correct.';
+    case 'email-already-in-use':
+      return 'An account with this email already exists. Try signing in.';
+    case 'weak-password':
+      return 'Choose a stronger password (at least 8 characters).';
+    case 'invalid-email':
+      return 'Enter a valid email address.';
+    case 'too-many-requests':
+      return 'Too many attempts. Please wait a moment and try again.';
+    case 'network-request-failed':
+      return 'Network problem. Check your connection and try again.';
+    default:
+      return 'Sign-in failed. Please try again.';
+  }
+}
 
 class LoadingPage extends StatelessWidget {
   const LoadingPage({super.key});
@@ -85,7 +107,7 @@ class _AuthPageState extends State<AuthPage> {
     try {
       if (register) {
         await c.signUp(email.text.trim(), password.text);
-        if (mounted && c.supabase?.auth.currentSession == null) {
+        if (mounted && c.auth?.currentUser == null) {
           showNotice(
             context,
             'Account created. Check your email to confirm it, then sign in.',
@@ -95,8 +117,8 @@ class _AuthPageState extends State<AuthPage> {
       } else {
         await c.signIn(email.text.trim(), password.text);
       }
-    } on AuthException catch (e) {
-      if (mounted) setState(() => error = e.message);
+    } on FirebaseAuthException catch (e) {
+      if (mounted) setState(() => error = _authMessage(e));
     } catch (_) {
       if (mounted) {
         setState(
@@ -119,7 +141,7 @@ class _AuthPageState extends State<AuthPage> {
       return;
     }
     try {
-      await c.supabase!.auth.resetPasswordForEmail(email.text.trim());
+      await c.sendPasswordReset(email.text.trim());
       if (mounted) {
         showNotice(
           context,
@@ -198,7 +220,7 @@ class _AuthPageState extends State<AuthPage> {
   }
 
   Widget _buildForm(BuildContext context) {
-    final configured = c.supabase != null;
+    final configured = c.auth != null;
     final textTheme = Theme.of(context).textTheme;
     return SoftCard(
       padding: const EdgeInsets.all(26),
@@ -234,7 +256,7 @@ class _AuthPageState extends State<AuthPage> {
                     const SizedBox(width: 10),
                     const Expanded(
                       child: Text(
-                        'Supabase is not configured. This is local demo mode; '
+                        'Firebase is not available. This is local demo mode; '
                         'no data leaves this browser.',
                       ),
                     ),

@@ -1,0 +1,92 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function ownsBaby(babyId) {
+      return signedIn()
+        && get(/databases/$(database)/documents/babies/$(babyId)).data.ownerId
+          == request.auth.uid;
+    }
+
+    function optionalPositive(d, key) {
+      return !(key in d) || d[key] == null
+        || (d[key] is number && d[key] > 0);
+    }
+
+    // Super Admins are created manually in the console or with the Admin
+    // SDK; clients can only read their own marker.
+    match /admins/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    match /babies/{babyId} {
+      allow read: if signedIn()
+        && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 80
+        && request.resource.data.sex in ['girl', 'boy', 'unspecified']
+        && request.resource.data.dateOfBirth is string;
+      allow update: if signedIn()
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.sex in ['girl', 'boy', 'unspecified'];
+      allow delete: if false;
+
+      match /feedingSessions/{sessionId} {
+        allow read: if ownsBaby(babyId) || isAdmin();
+        allow create: if ownsBaby(babyId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.method in ['breast', 'formula']
+          && request.resource.data.startedAt is timestamp
+          && request.resource.data.endedAt is timestamp
+          && request.resource.data.endedAt > request.resource.data.startedAt
+          && request.resource.data.durationSeconds is int
+          && request.resource.data.durationSeconds >= 0
+          && request.resource.data.targetSeconds is int
+          && request.resource.data.targetSeconds > 0
+          && request.resource.data.extensionSeconds is int
+          && request.resource.data.extensionSeconds >= 0
+          && optionalPositive(request.resource.data, 'formulaAmountMl')
+          && (
+            (request.resource.data.method == 'breast'
+              && request.resource.data.breastSide in ['left', 'right', 'both'])
+            || (request.resource.data.method == 'formula'
+              && request.resource.data.breastSide == null
+              && request.resource.data.formulaAmountMl is number)
+          );
+        allow update: if ownsBaby(babyId)
+          && resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdBy == request.auth.uid;
+        allow delete: if false;
+      }
+
+      match /measurements/{measurementId} {
+        allow read: if ownsBaby(babyId) || isAdmin();
+        allow create: if ownsBaby(babyId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.measuredAt is timestamp
+          && optionalPositive(request.resource.data, 'weightKg')
+          && optionalPositive(request.resource.data, 'lengthCm')
+          && (request.resource.data.get('weightKg', null) != null
+            || request.resource.data.get('lengthCm', null) != null);
+        allow update: if ownsBaby(babyId)
+          && resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdBy == request.auth.uid;
+        allow delete: if false;
+      }
+    }
+  }
+}

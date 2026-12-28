@@ -1,4 +1,4 @@
-name: FeedGrowthTracker CI and Pages
+name: FeedGrowthTracker CI and Deploy
 
 on:
   pull_request:
@@ -8,7 +8,6 @@ on:
 
 permissions:
   contents: read
-  deployments: write
 
 jobs:
   verify:
@@ -40,9 +39,9 @@ jobs:
           flutter-version: '3.47.7'
           cache: true
       - run: flutter pub get
-      - run: flutter build web --release --dart-define=SUPABASE_URL="${{ secrets.SUPABASE_URL }}" --dart-define=SUPABASE_PUBLISHABLE_KEY="${{ secrets.SUPABASE_PUBLISHABLE_KEY }}"
-      - uses: cloudflare/wrangler-action@v4
+      - run: flutter build web --release
+      - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy build/web --project-name=${{ vars.CLOUDFLARE_PAGES_PROJECT || secrets.CLOUDFLARE_PAGES_PROJECT }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: feedgrowth-tracker-2026
+          channelId: live

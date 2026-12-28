@@ -1,17 +1,14 @@
-# Database and security
+# Database (Cloud Firestore)
 
-Apply the SQL in `supabase/migrations/20261228120000_feed_growth_tracker.sql`
-with Supabase migrations. It creates profiles, babies, feeding sessions,
-measurements, audit events, indexes, validation constraints, and RLS.
+Rules live in `firestore.rules`; deploy with `firebase deploy --only firestore`.
 
-The first super admin is provisioned by a trusted operator after the user has
-registered: update that user's `profiles.is_super_admin` from a server-side
-SQL session or controlled migration. Never expose that operation to the
-browser and never trust editable user metadata. Parent policies use
-`auth.uid()` and ownership joins; admin policies use the server-controlled
-profile flag. The migration includes a security-definer helper with a fixed
-search path to avoid recursive policy evaluation.
+| Path | Fields | Access |
+| --- | --- | --- |
+| `admins/{uid}` | marker document | Read own only; never client-writable. Create it in the Firebase console or Admin SDK to make a Super Admin. |
+| `babies/{babyId}` | `ownerId`, `name`, `dateOfBirth` (yyyy-MM-dd), `sex` (`girl`/`boy`/`unspecified`), `archivedAt`, `createdAt` | Owner read/create/update; Super Admin read. No deletes. |
+| `babies/{babyId}/feedingSessions/{id}` | `createdBy`, `method`, `startedAt`, `endedAt`, `durationSeconds`, `targetSeconds`, `extensionSeconds`, `breastSide`, `formulaAmountMl`, `notes`, `createdAt` | Baby owner read/create; Super Admin read. Document id is client-generated, so retries are idempotent. |
+| `babies/{babyId}/measurements/{id}` | `createdBy`, `measuredAt`, `weightKg`, `lengthCm`, `notes`, `createdAt` | Same as feeding sessions. |
 
-Timestamps are `timestamptz` in UTC. Weight is stored in kilograms, length in
-centimetres, and formula quantity in millilitres. Original display units can
-be retained by the client for presentation.
+Rules validate ownership, enum values, timestamps, positive numbers, and the
+breast-side / formula-amount rule per method. Everything else is denied.
+The default database is in the region chosen when it was created.
