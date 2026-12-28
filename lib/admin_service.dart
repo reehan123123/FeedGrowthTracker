@@ -60,21 +60,38 @@ class AdminService {
 
   Future<void> _deleteAll(Query<Map<String, dynamic>> query) async {
     while (true) {
-      final snap = await query.limit(400).get();
+      final snap = await query.limit(100).get();
       if (snap.docs.isEmpty) return;
       final batch = db.batch();
       for (final d in snap.docs) {
         batch.delete(d.reference);
       }
-      await batch.commit();
+      await _commitWithRetry(batch);
+    }
+  }
+
+  /// Firestore can answer `resource-exhausted` under bursts of writes (and on
+  /// free-tier quotas); back off and retry before giving up.
+  Future<void> _commitWithRetry(WriteBatch batch) async {
+    var delay = const Duration(seconds: 1);
+    for (var attempt = 0; ; attempt++) {
+      try {
+        await batch.commit();
+        return;
+      } on FirebaseException catch (e) {
+        if (e.code != 'resource-exhausted' || attempt >= 4) rethrow;
+        await Future<void>.delayed(delay);
+        delay *= 2;
+      }
     }
   }
 
   /// Deletes a baby and every record under it.
   Future<void> deleteBaby(String babyId) async {
-    for (final sub in _subcollections) {
-      await _deleteAll(db.collection('babies/$babyId/$sub'));
-    }
+    await Future.wait([
+      for (final sub in _subcollections)
+        _deleteAll(db.collection('babies/$babyId/$sub')),
+    ]);
     await db.collection('babies').doc(babyId).delete();
   }
 

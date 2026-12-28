@@ -1,4 +1,4 @@
-import 'dart:math';
+import 'dart:math' as math;
 
 import 'models.dart';
 
@@ -33,7 +33,7 @@ class DemoSeed {
 
   factory DemoSeed.generate([DateTime? clock]) {
     final now = (clock ?? DateTime.now()).toUtc();
-    final rng = Random(42);
+    final rng = math.Random(42);
     final babies = <Baby>[];
     final feeds = <FeedRecord>[];
     final measurements = <Measurement>[];
@@ -55,10 +55,10 @@ class DemoSeed {
 
       final days = now.difference(birth).inDays;
       var n = 0;
-      for (var d = days; d >= 0; d--) {
+      for (var d = math.min(days, 60); d >= 0; d--) {
         final day = DateTime.utc(now.year, now.month, now.day - d);
         final ageMonths = (days - d) / 30.4;
-        final perDay = d < 45 ? 6 : (ageMonths < 2 ? 8 : 3);
+        const perDay = 5;
         for (var k = 0; k < perDay; k++) {
           final hour = (24 / perDay) * k + rng.nextDouble() * 1.5;
           final started = day.add(Duration(minutes: (hour * 60).round()));

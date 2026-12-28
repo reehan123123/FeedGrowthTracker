@@ -700,6 +700,30 @@ class OnboardingPage extends StatelessWidget {
                                 showBabyDialog(context, controller),
                           ),
                           const SizedBox(height: 8),
+                          if (controller.isAdmin)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: GradientButton(
+                                icon: Icons.shield_rounded,
+                                label: 'Open Super Admin',
+                                height: 54,
+                                tonal: true,
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => Scaffold(
+                                      appBar: AppBar(
+                                        title: const Text('Super Admin'),
+                                      ),
+                                      body: AppBackdrop(
+                                        child: AdminPage(
+                                          controller: controller,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                           TextButton(
                             onPressed: controller.signOut,
                             child: const Text('Sign out'),

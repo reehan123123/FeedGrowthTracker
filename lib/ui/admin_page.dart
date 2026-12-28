@@ -87,20 +87,49 @@ class _AdminPageState extends State<AdminPage> {
 
   Future<void> _run(Future<String> Function() job) async {
     setState(() => working = true);
+    // Blocking progress dialog: large deletes can take a while.
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      useRootNavigator: true,
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: Dialog(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 28,
+                  height: 28,
+                  child: CircularProgressIndicator(strokeWidth: 3),
+                ),
+                SizedBox(width: 18),
+                Flexible(child: Text('Working… this can take a minute.')),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    String? message;
+    var failed = false;
     try {
-      final message = await job();
-      if (mounted) showNotice(context, message);
+      message = await job();
     } catch (_) {
-      if (mounted) {
-        showNotice(
-          context,
-          'That action could not be completed. Please try again.',
-          error: true,
-        );
-      }
-    } finally {
-      if (mounted) setState(() => working = false);
+      failed = true;
     }
+    if (!mounted) return;
+    Navigator.of(context, rootNavigator: true).pop();
+    setState(() => working = false);
+    showNotice(
+      context,
+      failed
+          ? 'That action could not be completed. Please try again.'
+          : message!,
+      error: failed,
+    );
   }
 
   Future<void> _toggleRestrict(AppUser u) async {

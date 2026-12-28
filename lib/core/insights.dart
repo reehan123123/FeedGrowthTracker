@@ -108,6 +108,8 @@ List<GrowthInterval> growthIntervals(
       minutes += f.duration.inSeconds / 60;
       ml += f.amountMl ?? 0;
     }
+    // No feeds recorded in the window means nothing to compare against.
+    if (count == 0) continue;
     final la = a.lengthCm;
     final lb = b.lengthCm;
     result.add(
