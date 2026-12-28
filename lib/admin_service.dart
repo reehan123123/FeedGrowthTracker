@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'core/models.dart';
@@ -32,14 +34,13 @@ class AdminService {
 
   Future<List<Baby>> loadBabies() async {
     final snap = await db.collection('babies').get();
-    return snap.docs.map((d) {
+    return snap.docs.where((d) => d.data()['archivedAt'] == null).map((d) {
       final m = d.data();
       return Baby(
         id: d.id,
         name: m['name'] as String,
         dateOfBirth: DateTime.parse(m['dateOfBirth'] as String),
         sex: BabySex.values.byName(m['sex'] as String),
-        archived: m['archivedAt'] != null,
         ownerId: m['ownerId'] as String?,
         seed: m['seed'] == true,
       );
@@ -58,6 +59,10 @@ class AdminService {
   Future<void> setDisabled(String uid, bool disabled) =>
       db.collection('users').doc(uid).update({'disabled': disabled});
 
+  /// Set when a delete times out or hits a quota; further purges are skipped
+  /// for this session so the SDK's write queue is not clogged.
+  static bool purgeBlocked = false;
+
   Future<void> _deleteAll(Query<Map<String, dynamic>> query) async {
     while (true) {
       final snap = await query.limit(100).get();
@@ -66,60 +71,89 @@ class AdminService {
       for (final d in snap.docs) {
         batch.delete(d.reference);
       }
-      await _commitWithRetry(batch);
+      await batch.commit().timeout(const Duration(seconds: 20));
     }
   }
 
-  /// Firestore can answer `resource-exhausted` under bursts of writes (and on
-  /// free-tier quotas); back off and retry before giving up.
-  Future<void> _commitWithRetry(WriteBatch batch) async {
-    var delay = const Duration(seconds: 1);
-    for (var attempt = 0; ; attempt++) {
-      try {
-        await batch.commit();
-        return;
-      } on FirebaseException catch (e) {
-        if (e.code != 'resource-exhausted' || attempt >= 4) rethrow;
-        await Future<void>.delayed(delay);
-        delay *= 2;
-      }
-    }
-  }
-
-  /// Deletes a baby and every record under it.
+  /// Permanently deletes a baby and every record under it.
   Future<void> deleteBaby(String babyId) async {
     await Future.wait([
       for (final sub in _subcollections)
         _deleteAll(db.collection('babies/$babyId/$sub')),
     ]);
-    await db.collection('babies').doc(babyId).delete();
-  }
-
-  /// Removes all babies and records owned by [uid]; the account stays.
-  Future<int> deleteUserData(String uid) async {
-    final snap = await db
+    await db
         .collection('babies')
-        .where('ownerId', isEqualTo: uid)
-        .get();
-    for (final d in snap.docs) {
-      await deleteBaby(d.id);
-    }
-    return snap.docs.length;
+        .doc(babyId)
+        .delete()
+        .timeout(const Duration(seconds: 20));
   }
 
-  /// Removes every baby and record. With [seedOnly], only demo-seeded babies.
-  Future<int> clearBabies({bool seedOnly = false}) async {
-    final q = seedOnly
-        ? db.collection('babies').where('seed', isEqualTo: true)
-        : db.collection('babies');
-    final snap = await q.get();
-    for (final d in snap.docs) {
-      await deleteBaby(d.id);
+  /// Hides babies from every screen at once. This only needs ordinary writes,
+  /// so it keeps working when the database refuses deletes (for example the
+  /// free plan's daily delete limit).
+  Future<void> _archive(Iterable<String> ids) async {
+    final list = ids.toList();
+    for (var i = 0; i < list.length; i += 100) {
+      final batch = db.batch();
+      for (final id in list.skip(i).take(100)) {
+        batch.update(db.collection('babies').doc(id), {
+          'archivedAt': FieldValue.serverTimestamp(),
+        });
+      }
+      await batch.commit().timeout(const Duration(seconds: 20));
     }
-    return snap.docs.length;
   }
+
+  /// Best-effort permanent deletion in the background. Gives up quietly on
+  /// the first failure; the babies stay hidden and the next clear retries.
+  Future<void> _purge(List<String> ids) async {
+    if (purgeBlocked) return;
+    for (final id in ids) {
+      try {
+        await deleteBaby(id);
+      } catch (_) {
+        purgeBlocked = true;
+        return;
+      }
+    }
+  }
+
+  Future<int> _clear(Query<Map<String, dynamic>> query) async {
+    final snap = await query.get();
+    final visible = snap.docs
+        .where((d) => d.data()['archivedAt'] == null)
+        .map((d) => d.id)
+        .toList();
+    await _archive(visible);
+    _pending = snap.docs.map((d) => d.id).toList();
+    return visible.length;
+  }
+
+  List<String> _pending = [];
+
+  /// Starts the background purge of the last cleared babies. Call it after
+  /// the screens have reloaded so a stalled delete cannot delay them.
+  void startPurge() {
+    final ids = _pending;
+    _pending = [];
+    unawaited(_purge(ids));
+  }
+
+  /// Clears all babies and records owned by [uid]; the account stays.
+  Future<int> deleteUserData(String uid) =>
+      _clear(db.collection('babies').where('ownerId', isEqualTo: uid));
+
+  /// Clears every baby and record. With [seedOnly], only demo-seeded babies.
+  Future<int> clearBabies({bool seedOnly = false}) => _clear(
+    seedOnly
+        ? db.collection('babies').where('seed', isEqualTo: true)
+        : db.collection('babies'),
+  );
 
   /// Removes the account directory entry (not the Firebase Auth login).
-  Future<void> deleteUserProfile(String uid) =>
-      db.collection('users').doc(uid).delete();
+  Future<void> deleteUserProfile(String uid) => db
+      .collection('users')
+      .doc(uid)
+      .delete()
+      .timeout(const Duration(seconds: 20));
 }

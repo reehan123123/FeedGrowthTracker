@@ -18,3 +18,8 @@ The default database is in the region chosen when it was created.
 - `users/{uid}` (email, createdAt, lastLoginAt, disabled) is written by each client at sign-in. Only a Super Admin can change `disabled`; restricted users are denied by the rules and signed out by the app.
 - Admins can delete babies and their records (clear demo data, clear a user's data, clear all). Removing a user deletes their data and directory entry; the Firebase login itself can only be deleted in the console.
 - `dart run tool/seed_firestore.dart <ownerUid>` writes the synthetic demo data with `seed: true` (needs `FIREBASE_ACCESS_TOKEN`). `--dart-define=SEED_DEMO=true` shows the same data locally without touching Firebase.
+
+## Clearing data
+
+Admin clears first archive babies (rchivedAt), which hides them everywhere using ordinary writes, then purge them in the background. If Firestore refuses deletes (free-plan delete quota), the data stays hidden and is purged by a later clear.
+

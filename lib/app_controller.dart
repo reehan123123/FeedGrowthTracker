@@ -307,8 +307,13 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> _reloadAfterAdminChange() async {
-    await _loadRemote();
-    await loadAdmin();
+    try {
+      await _loadRemote().timeout(const Duration(seconds: 15));
+      await loadAdmin().timeout(const Duration(seconds: 20));
+    } catch (_) {
+      // The archive already hid the data; a slow refresh must not trap the UI.
+    }
+    _admin?.startPurge();
   }
 
   Future<void> _loadRemote() async {
